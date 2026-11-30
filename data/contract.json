@@ -2,6 +2,7 @@
   "catalog_models": [
     "gemini-omni-audio",
     "gemini-omni-character",
+    "gemini-omni-flash-1-2",
     "gemini-omni-flash-1-1",
     "gemini-omni-flash-preview",
     "gemini-omni-text-to-video"
@@ -81,12 +82,61 @@
         }
       }
     },
+    "gemini-omni/extend-video": {
+      "model": "Gemini Omni",
+      "endpoint": "extend_video",
+      "task_type": "asynchronous",
+      "models": [
+        "gemini-omni-flash-1-2"
+      ],
+      "fields_by_model": {
+        "gemini-omni-flash-1-2": {
+          "model": {
+            "type": "string",
+            "required": true,
+            "description": "Gemini Omni Flash 1.2 model slug."
+          },
+          "source_task_id": {
+            "type": "string",
+            "required": true,
+            "description": "Own completed 1.2 generation or extension Task, at most 15 seconds and 360p or 720p."
+          },
+          "prompt": {
+            "type": "string",
+            "max": 20000,
+            "length": true,
+            "required": true,
+            "description": "Continuation prompt."
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "max": 10,
+            "min": 3,
+            "required": true,
+            "description": "Additional seconds to generate and bill."
+          },
+          "reference_image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "max_items": 3,
+            "description": "Optional reference images for the extension."
+          },
+          "callback_url": {
+            "type": "string",
+            "description": "Webhook URL for terminal Task delivery."
+          }
+        }
+      }
+    },
     "gemini-omni/text-to-video": {
       "model": "Gemini Omni",
       "endpoint": "text_to_video",
       "task_type": "asynchronous",
       "models": [
         "gemini-omni-flash-1-1",
+        "gemini-omni-flash-1-2",
         "gemini-omni-flash-preview",
         "gemini-omni-text-to-video"
       ],
@@ -193,6 +243,91 @@
             "type": "integer",
             "max": 2147483647,
             "min": 0,
+            "description": "Deterministic generation seed."
+          }
+        },
+        "gemini-omni-flash-1-2": {
+          "model": {
+            "type": "string",
+            "required": true,
+            "description": "Gemini Omni Flash 1.2 model slug."
+          },
+          "prompt": {
+            "type": "string",
+            "max": 20000,
+            "length": true,
+            "required": true,
+            "description": "Video generation or edit prompt."
+          },
+          "duration_seconds": {
+            "type": "integer",
+            "max": 15,
+            "min": 3,
+            "description": "Generated seconds, required except video edit; first and last frames allow at most 10 seconds."
+          },
+          "callback_url": {
+            "type": "string",
+            "description": "Webhook URL for terminal Task delivery."
+          },
+          "reference_image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "max_items": 6,
+            "description": "Reference images, one slot each; up to seven shared slots with video."
+          },
+          "reference_video_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "max_items": 1,
+            "description": "Source video for edit; consumes two reference slots and determines output and billable duration."
+          },
+          "character_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "max_items": 2,
+            "description": "Own completed character IDs; character images do not consume reference slots."
+          },
+          "first_frame_image_url": {
+            "type": "string",
+            "pattern": "^https?://",
+            "description": "First frame, exclusive with reference images, videos and characters."
+          },
+          "last_frame_image_url": {
+            "type": "string",
+            "pattern": "^https?://",
+            "description": "Last frame, requires first frame and duration of 3–10 seconds."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "auto"
+            ],
+            "default": "16:9",
+            "description": "Output aspect ratio."
+          },
+          "output_resolution": {
+            "type": "string",
+            "enum": [
+              "360p",
+              "720p",
+              "1080p",
+              "4k"
+            ],
+            "default": "720p",
+            "description": "Output resolution."
+          },
+          "seed": {
+            "type": "integer",
+            "max": 99999,
+            "min": 10000,
             "description": "Deterministic generation seed."
           }
         },

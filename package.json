@@ -1,7 +1,7 @@
 {
   "name": "@runapi.ai/gemini-omni-mcp",
-  "version": "0.3.1",
-  "description": "RunAPI Gemini Omni MCP server for multimodal generation: create tasks, poll results, and check pricing across 5 model variants from Claude Code, Codex, Cursor, and VS Code.",
+  "version": "0.4.0",
+  "description": "RunAPI Gemini Omni MCP server for multimodal generation: create tasks, poll results, and check pricing across 6 model variants from Claude Code, Codex, Cursor, and VS Code.",
   "type": "module",
   "main": "dist/src/index.js",
   "bin": {
@@ -41,6 +41,7 @@
     "ai-audio",
     "create-audio",
     "create-character",
+    "extend-video",
     "text-to-video"
   ],
   "author": "RunAPI",
@@ -58,8 +59,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "@runapi.ai/mcp-core": "0.6.1",
-    "zod": "^3.25.76"
+    "@runapi.ai/mcp-core": "0.8.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

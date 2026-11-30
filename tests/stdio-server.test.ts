@@ -35,7 +35,8 @@ describe("gemini-omni stdio MCP server", () => {
     expect(tsxPath).toBeDefined();
     tempHome = fs.mkdtempSync(path.join(os.tmpdir(), "runapi-mcp-home-"));
     runtimePricingAvailable = true;
-    api = createRuntimeApi(() => runtimePricingAvailable);
+    const requestedPaths: Array<{method: string; url: string}> = [];
+    api = createRuntimeApi(() => runtimePricingAvailable, (request) => requestedPaths.push(request));
     await new Promise<void>((resolve) => api!.listen(0, "127.0.0.1", resolve));
     const apiUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
 
@@ -57,10 +58,45 @@ describe("gemini-omni stdio MCP server", () => {
 
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(["check_pricing","create_audio","create_character","get_task","login","text_to_video"]);
+    expect(names).toEqual(["check_pricing","create_audio","create_character","extend_video","get_task","login","text_to_video"]);
     for (const endpoint of ["create_audio","create_character"]) {
       const tool = tools.tools.find((candidate) => candidate.name === endpoint);
       expect(tool?.inputSchema.properties, `${endpoint} is synchronous and must not expose polling controls`).not.toHaveProperty("wait");
+    }
+
+    const taskId = "550e8400-e29b-41d4-a716-446655440000";
+    const getTaskTool = tools.tools.find((tool) => tool.name === "get_task");
+    expect(getTaskTool?.inputSchema.properties?.action).toMatchObject({
+      enum: expect.arrayContaining(["text_to_video", "extend_video"])
+    });
+    const submitted = await client.callTool({
+      name: "extend_video",
+      arguments: {
+        model: "gemini-omni-flash-1-2",
+        source_task_id: "550e8400-e29b-41d4-a716-446655440001",
+        prompt: "Follow the airplane to the window",
+        duration_seconds: 3,
+        wait: false
+      }
+    });
+    const submittedContent = submitted.content?.[0];
+    if (!submittedContent || submittedContent.type !== "text") {
+      throw new Error("Expected continuation submission response");
+    }
+    expect(JSON.parse(submittedContent.text)).toMatchObject({task_id: taskId, status: "queued"});
+    expect(requestedPaths.at(-1)).toEqual({method: "POST", url: "/api/v1/gemini_omni/extend_video"});
+
+    for (const {action, url} of [
+      {action: "text_to_video", url: `/api/v1/gemini_omni/text_to_video/${taskId}`},
+      {action: "extend_video", url: `/api/v1/gemini_omni/extend_video/${taskId}`}
+    ]) {
+      const polled = await client.callTool({name: "get_task", arguments: {task_id: taskId, action}});
+      const polledContent = polled.content?.[0];
+      if (!polledContent || polledContent.type !== "text") {
+        throw new Error("Expected task status response");
+      }
+      expect(JSON.parse(polledContent.text)).toMatchObject({task_id: taskId, status: "completed"});
+      expect(requestedPaths.at(-1)).toEqual({method: "GET", url});
     }
 
     const pricing = await client.callTool({ name: "check_pricing", arguments: {} });
@@ -83,7 +119,7 @@ describe("gemini-omni stdio MCP server", () => {
 
     // A model offered on several endpoints must report every endpoint's price
     // without naming one, not silently price only the first endpoint found.
-    const multiEndpointModels: Record<string, string[]> = {};
+    const multiEndpointModels: Record<string, string[]> = {"gemini-omni-flash-1-2":["extend_video","text_to_video"]};
     for (const [model, actions] of Object.entries(multiEndpointModels)) {
       const spread = await client.callTool({ name: "check_pricing", arguments: { model } });
       const spreadContent = spread.content?.[0];
@@ -112,8 +148,9 @@ describe("gemini-omni stdio MCP server", () => {
   });
 });
 
-function createRuntimeApi(runtimeAvailable: () => boolean): Server {
+function createRuntimeApi(runtimeAvailable: () => boolean, recordRequest?: (request: {method: string; url: string}) => void): Server {
   return createServer((request, response) => {
+    recordRequest?.({method: request.method ?? "GET", url: request.url ?? ""});
     response.setHeader("content-type", "application/json");
     if (request.method === "POST" && request.url?.startsWith("/api/v1/")) {
       response.end(JSON.stringify({
@@ -121,6 +158,10 @@ function createRuntimeApi(runtimeAvailable: () => boolean): Server {
         status: "queued",
         billing: {reservation: {amount_cents: 37}, settlement: null, refund: null}
       }));
+      return;
+    }
+    if (request.method === "GET" && request.url?.endsWith("/550e8400-e29b-41d4-a716-446655440000")) {
+      response.end(JSON.stringify({id: "550e8400-e29b-41d4-a716-446655440000", status: "completed"}));
       return;
     }
     if (!request.url?.startsWith("/api/v1/price_schedules")) {
